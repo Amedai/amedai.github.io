@@ -83,8 +83,8 @@ export function cloudRepository(client, owner) {
     updateItemDetails(value) { return save("worktime_items", itemDetails(value), true); },
     removeItem(id) { return remove("worktime_items", id); },
     removeInvoice(id) { return remove("worktime_invoices", id); },
-    async createInvoice({ id, start, end, project = "all" }) {
-      const { error } = await client.rpc("worktime_create_invoice", { invoice_id:id, date_start:start, date_end:end, selected_project:project === "all" ? null : project });
+    async createInvoice({ id, start, end, project = "all", taskIds }) {
+      const { error } = await client.rpc("worktime_create_invoice", taskIds !== undefined ? { invoice_id:id, task_ids:taskIds } : { invoice_id:id, date_start:start, date_end:end, selected_project:project === "all" ? null : project });
       if (error) throw error;
       return id;
     },

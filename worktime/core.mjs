@@ -133,10 +133,10 @@ export function invoicePeriod(start, end) {
 }
 export function invoiceFor(data, itemId) { return (data.invoices ?? []).find(i => i.items.some(task => task.id === itemId)); }
 export function invoiceCandidates(data, start, end, project = "all") {
-  invoicePeriod(start, end);
+  if (start !== undefined || end !== undefined) invoicePeriod(start, end);
   const billed = new Set((data.invoices ?? []).flatMap(i => i.items.map(task => task.id)));
   return data.items.filter(i => i.kind === "work" && !activeTimer(i) && !billed.has(i.id)
-    && (project === "all" || i.project_id === project) && localInput(i.started_at).slice(0,10) >= start && localInput(i.started_at).slice(0,10) <= end)
+    && (project === "all" || i.project_id === project) && (start === undefined || (localInput(i.started_at).slice(0,10) >= start && localInput(i.started_at).slice(0,10) <= end)))
     .sort((a,b) => a.started_at.localeCompare(b.started_at));
 }
 export function validateInvoice(value) {
@@ -151,8 +151,20 @@ export function validateInvoice(value) {
   if (paid_at && paid_at < created_at) throw new Error("Дата оплаты раньше создания счёта.");
   return { id: id(value.id), period_start:value.period_start, period_end:value.period_end, created_at, paid_at, items };
 }
-export function createInvoice(data, { id: invoiceId, start, end, project = "all" }, now = new Date().toISOString()) {
-  const items = invoiceCandidates(data, start, end, project).map(i => ({ ...i, project_name:data.projects.find(p => p.id === i.project_id)?.name }));
+export function createInvoice(data, { id: invoiceId, start, end, project = "all", taskIds }, now = new Date().toISOString()) {
+  let candidates;
+  if (taskIds !== undefined) {
+    if (!Array.isArray(taskIds) || !taskIds.length) throw new Error("Выберите задачи для счёта.");
+    const selected = new Set(taskIds);
+    candidates = invoiceCandidates(data).filter(task => selected.has(task.id));
+    if (candidates.length !== taskIds.length) throw new Error("Выбранные задачи изменились или уже включены в счёт. Обновите список.");
+    start = localInput(candidates[0].started_at).slice(0,10);
+    end = localInput(candidates.at(-1).started_at).slice(0,10);
+  } else {
+    invoicePeriod(start, end);
+    candidates = invoiceCandidates(data, start, end, project);
+  }
+  const items = candidates.map(i => ({ ...i, project_name:data.projects.find(p => p.id === i.project_id)?.name }));
   return validateInvoice({ id:invoiceId, period_start:start, period_end:end, created_at:now, paid_at:null, items });
 }
 export const invoiceTotal = invoice => invoice.items.reduce((sum, i) => sum + workBill(i).amount, 0);

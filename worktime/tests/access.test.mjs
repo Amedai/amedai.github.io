@@ -26,7 +26,8 @@ async function as(db,role,user,fn) {
 test("SQL: создание счёта, защита снимка и повторной оплаты, импорт оплаченной истории", async()=>{
   const db=await database();try {await as(db,"authenticated",owner,async()=>{
     await db.exec("update public.worktime_items set kind='work',started_at='2026-10-17 21:00Z',ended_at='2026-10-17 21:25Z'");
-    await db.query("select public.worktime_create_invoice($1,'2026-10-18','2026-10-18',null)",[task]);
+    await assert.rejects(db.query("select public.worktime_create_invoice($1,array[$2,$3]::uuid[])",[task,task,project]),/Выбранные задачи/);
+    await db.query("select public.worktime_create_invoice($1,array[$2]::uuid[])",[task,task]);
     const invoice=(await db.query("select * from public.worktime_invoices")).rows[0];assert.equal(invoice.items.length,1);assert.equal(invoice.items[0].project_name,"Студия");
     await assert.rejects(db.query("select public.worktime_create_invoice($1,'2026-10-18','2026-10-18',null)",[project]),/Нет завершённых/);
     await assert.rejects(db.exec("update public.worktime_items set title='Другая сумма'"),/включена в счёт/);

@@ -12,6 +12,11 @@ const owner="10000000-0000-4000-8000-000000000001";
 const project={id:randomUUID(),name:"Студия",created_at:"2026-10-18T09:00:00Z"};
 const item={id:randomUUID(),project_id:project.id,title:"Шапка сайта",note:"Адаптивная версия",kind:"work",done:false,started_at:"2026-10-18T10:00:00Z",ended_at:"2026-10-18T10:25:00Z",created_at:project.created_at};
 const settle=async()=>{for(let i=0;i<4;i++)await new Promise(resolve=>setImmediate(resolve));};
+function tick(ui, box, checked = true) {
+  box.checked = checked;
+  box.dispatchEvent(new ui.window.Event("change", { bubbles: true }));
+}
+function selectProject(ui) { tick(ui, ui.get("invoice-choices").querySelector("legend input")); }
 async function app({cloud=false,session=cloud?null:{user:{id:owner}},items=[item],projects=[project],invoices=[],missingSchema=false,writeError=null,readList=null}={}) {
   const {window,document}=parseHTML(html);
   const values=new Map([[core.STORAGE_KEY,JSON.stringify({projects,items,invoices})]]);
@@ -64,8 +69,7 @@ for (const cloud of [false,true]) test(`DOM: старая задача по дл
   await ui.submit("item-form");assert.equal(ui.get("editor").open,false);assert.equal(ui.get("timer").hidden,true);
   assert.match(ui.get("total").textContent,/1\s?600/);assert.match(ui.get("time-total").textContent,/1 ч 25 мин/);
   assert.match(ui.get("rows").textContent,/Работа до запуска сайта/);
-  await ui.click("new-invoice");ui.get("invoice-start").value="2026-09-30";ui.get("invoice-end").value="2026-09-30";
-  ui.get("invoice-start").dispatchEvent(new ui.window.Event("input"));assert.match(ui.get("invoice-preview").textContent,/1\s?600/);
+  await ui.click("new-invoice");selectProject(ui);assert.match(ui.get("invoice-preview").textContent,/1\s?600/);
   if (!cloud) {
     const saved=JSON.parse(ui.storage.getItem(core.STORAGE_KEY));assert.equal(saved.items.length,1);
     assert.equal(saved.items[0].started_at,"2026-09-30T20:50:00.000Z");assert.equal(saved.items[0].ended_at,"2026-09-30T22:15:00.000Z");
@@ -116,7 +120,7 @@ test("DOM: новая работа запускает таймер без вво
 
 test("DOM: счёт, выгрузка с итогом, оплата и история; новые задачи остаются в журнале",async()=>{
   const ui=await app();await ui.click("new-invoice");assert.equal(ui.get("invoice-dialog").open,true);
-  ui.get("invoice-start").value="2026-10-18";ui.get("invoice-end").value="2026-10-18";ui.get("invoice-start").dispatchEvent(new ui.window.Event("input"));
+  selectProject(ui);
   assert.match(ui.get("invoice-preview").textContent,/ИТОГО/);assert.match(ui.get("invoice-preview").textContent,/400/);
   await ui.submit("invoice-form");assert.equal(ui.get("invoice-dialog").open,false);assert.equal(ui.get("tab-invoices").getAttribute("aria-pressed"),"true");
   assert.match(ui.get("invoice-list").textContent,/Ожидает оплаты/);ui.document.querySelector('[aria-label="Скачать таблицу счёта"]').click();
@@ -150,7 +154,7 @@ test("DOM: удаление счёта после подтверждения с�
   const saved=JSON.parse(ui.storage.getItem(core.STORAGE_KEY));assert.equal(saved.invoices.length,0);assert.deepEqual(saved.items,[core.validateItem(item)]);
   assert.equal(ui.get("count-invoices").textContent,"0");assert.match(ui.get("invoice-list").textContent,/Пока нет счетов/);
   await ui.click("tab-work");assert.doesNotMatch(ui.get("rows").textContent,/В счёте/);assert.ok(ui.document.querySelector('[aria-label="Изменить задачу"]'));
-  await ui.click("new-invoice");ui.get("invoice-start").value="2026-10-18";ui.get("invoice-end").value="2026-10-18";
+  await ui.click("new-invoice");selectProject(ui);
   await ui.submit("invoice-form");assert.equal(JSON.parse(ui.storage.getItem(core.STORAGE_KEY)).invoices.length,1);
 });
 
@@ -167,11 +171,10 @@ test("DOM: сбой удаления и оплата в другой вклад�
   }
 });
 
-test("DOM: ошибка сохранения счёта остаётся видимой, пустой период нельзя выставить",async()=>{
+test("DOM: ошибка сохранения счёта остаётся видимой, пустой выбор нельзя выставить",async()=>{
   const ui=await app();await ui.click("new-invoice");
-  ui.get("invoice-start").value="2026-10-01";ui.get("invoice-end").value="2026-10-01";ui.get("invoice-start").dispatchEvent(new ui.window.Event("input"));
   assert.equal(ui.get("invoice-submit").disabled,true);
-  ui.get("invoice-start").value="2026-10-18";ui.get("invoice-end").value="2026-10-18";ui.get("invoice-start").dispatchEvent(new ui.window.Event("input"));
+  selectProject(ui);
   assert.equal(ui.get("invoice-submit").disabled,false);ui.storage.setItem=()=>{throw new Error("QuotaExceededError");};
   await ui.submit("invoice-form");assert.equal(ui.get("invoice-dialog").open,true);assert.equal(ui.get("invoice-error").hidden,false);assert.match(ui.get("invoice-error").textContent,/QuotaExceeded/);
   assert.equal(JSON.parse(ui.storage.getItem(core.STORAGE_KEY)).invoices.length,0);
@@ -399,4 +402,31 @@ test("DOM: лимит, отмена и ошибка записи сохраня�
   ui.storage.setItem=write;ui.get("editor").close();await ui.click("add-item");assert.equal(ui.get("item-photos").querySelectorAll("img").length,0);
   vm.runInContext('encodePhoto = async () => { throw new Error("Не удалось прочитать фото."); }',ui.context);
   await paste(ui,[file]);assert.equal(ui.get("item-photos").querySelectorAll("img").length,0);assert.match(ui.get("item-error").textContent,/прочитать фото/);
+});
+
+test("DOM: выбор двух проектов, частичный состав и группировка после оплаты", async () => {
+  const second = {...project, id:randomUUID(), name:"Каталог"};
+  const another = {...item, id:randomUUID(), project_id:second.id, title:"Карточка товара"};
+  const omitted = {...item, id:randomUUID(), title:"Оставить на потом"};
+  const ui = await app({projects:[project, second], items:[item, another, omitted]});
+  await ui.click("new-invoice");
+  const groups = ui.get("invoice-choices").querySelectorAll("fieldset");
+  tick(ui, groups[0].querySelector("legend input"));
+  tick(ui, groups[0].querySelector(`input[value="${omitted.id}"]`), false);
+  assert.equal(groups[0].querySelector("legend input").indeterminate, true);
+  tick(ui, groups[1].querySelector("legend input"));
+  await ui.submit("invoice-form");
+  const saved = JSON.parse(ui.storage.getItem(core.STORAGE_KEY));
+  assert.deepEqual(saved.invoices[0].items.map(i=>i.id).sort(), [item.id,another.id].sort());
+  ui.document.querySelector('[aria-label="Отметить счёт оплаченным"]').click();
+  ui.get("confirm-dialog").close("delete"); await settle();
+  await ui.click("tab-history");
+  const cards = ui.get("invoice-list").querySelectorAll("article");
+  assert.equal(cards.length,2);
+  assert.match(cards[0].textContent,/Шапка сайта/);
+  assert.doesNotMatch(cards[0].textContent,/Карточка товара|Оставить на потом/);
+  assert.match(cards[1].textContent,/Каталог.*Карточка товара/);
+  await ui.click("new-invoice");
+  assert.match(ui.get("invoice-choices").textContent,/Оставить на потом/);
+  assert.doesNotMatch(ui.get("invoice-choices").textContent,/Шапка сайта|Карточка товара/);
 });

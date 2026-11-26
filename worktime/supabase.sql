@@ -281,6 +281,28 @@ end $$;
 revoke all on function public.worktime_create_invoice(uuid,date,date,uuid) from public, anon;
 grant execute on function public.worktime_create_invoice(uuid,date,date,uuid) to authenticated;
 
+create or replace function public.worktime_create_invoice(invoice_id uuid, task_ids uuid[]) returns void
+language plpgsql security invoker set search_path = '' as $$
+declare snapshot jsonb; first_date date; last_date date;
+begin
+  if auth.uid() is distinct from (select owner_id from public.worktime_settings where singleton) then raise exception 'Only the owner can create invoices'; end if;
+  if coalesce(cardinality(task_ids), 0) = 0 then raise exception 'Выберите задачи для счёта'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 0));
+  perform 1 from public.worktime_items t where t.id = any(task_ids) and t.user_id = auth.uid() order by t.id for update;
+  select jsonb_agg((to_jsonb(t) - 'user_id') || jsonb_build_object('project_name',p.name) order by t.started_at,t.id),
+         min((t.started_at at time zone 'Europe/Moscow')::date), max((t.started_at at time zone 'Europe/Moscow')::date)
+    into snapshot, first_date, last_date
+    from public.worktime_items t join public.worktime_projects p on p.id = t.project_id
+    where t.id = any(task_ids) and t.user_id = auth.uid() and t.kind = 'work' and t.timer_state not in ('running','paused')
+      and not exists (select 1 from public.worktime_invoices i where i.items @> jsonb_build_array(jsonb_build_object('id',t.id)));
+  if coalesce(jsonb_array_length(snapshot),0) <> cardinality(task_ids) then
+    raise exception 'Выбранные задачи изменились или уже включены в счёт. Обновите список.';
+  end if;
+  insert into public.worktime_invoices(id,user_id,period_start,period_end,items) values (invoice_id,auth.uid(),first_date,last_date,snapshot);
+end $$;
+revoke all on function public.worktime_create_invoice(uuid,uuid[]) from public, anon;
+grant execute on function public.worktime_create_invoice(uuid,uuid[]) to authenticated;
+
 create or replace function public.worktime_pay_invoice(invoice_id uuid) returns void
 language plpgsql security invoker set search_path = '' as $$
 begin

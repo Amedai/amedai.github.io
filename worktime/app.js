@@ -12,7 +12,7 @@ let editingItem = null, editorKind = "work", editingProject = null, revision = 0
 let editorTimer = false;
 let editorDuration = false;
 let editorImages = [];
-let invoiceProject = "all";
+const selectedTasks = new Set();
 let confirmAction = null;
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, day: "numeric", month: "short" });
 const clockFormat = new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -221,6 +221,25 @@ function renderInvoices() {
   const invoices = (data.invoices ?? []).filter(i => (kind === "history" ? Boolean(i.paid_at) : !i.paid_at) && (project === "all" || i.items.some(task => task.project_id === project)))
     .sort((a,b) => (b.paid_at || b.created_at).localeCompare(a.paid_at || a.created_at));
   $("count-invoices").textContent = String((data.invoices ?? []).filter(i => !i.paid_at && (project === "all" || i.items.some(task => task.project_id === project))).length);
+  if (kind === "history") {
+    const cards = [];
+    for (const p of data.projects) {
+      if (project !== "all" && project !== p.id) continue;
+      const card = make("article", "invoice-card");
+      card.append(make("h2", "", p.name));
+      for (const invoice of invoices) {
+        const items = invoice.items.filter(task => task.project_id === p.id);
+        if (!items.length) continue;
+        const wrap = make("div", "journal__table-wrap");
+        wrap.append(invoiceTable({ items }));
+        card.append(make("p", "", `Оплачен ${localInput(invoice.paid_at).replace("T"," ")} МСК`), wrap,
+          action("Скачать таблицу счёта", "Скачать весь счёт ↓", () => downloadInvoice(invoice), "button button--outline"));
+      }
+      if (card.children.length > 1) cards.push(card);
+    }
+    $("invoice-list").replaceChildren(...(cards.length ? cards : [make("p", "empty", "Оплаченные задачи появятся здесь после подтверждения оплаты счёта.")]));
+    return;
+  }
   const cards = invoices.map(invoice => {
     const card = make("article", "invoice-card"), top = make("div", "invoice-card__top"), info = make("div"), controls = make("div", "invoice-card__actions");
     info.append(make("h2", "", `Счёт · ${invoice.period_start} — ${invoice.period_end}`), make("p", "", invoice.paid_at ? `Оплачен ${localInput(invoice.paid_at).replace("T", " ")} МСК` : "Ожидает оплаты"));
@@ -228,8 +247,8 @@ function renderInvoices() {
     controls.append(action("Скачать таблицу счёта", "Скачать таблицу ↓", () => downloadInvoice(invoice), "button button--outline"));
     if (canEdit && !invoice.paid_at) {
       controls.append(action("Отметить счёт оплаченным", "✓ Оплачен", () => {
-        confirmDelete(`Подтвердить оплату ${money(invoiceTotal(invoice))} за ${invoice.period_start} — ${invoice.period_end}? Задачи этого счёта перейдут в историю.`, async () => {
-          await mutate(() => repository.payInvoice(invoice.id), "Оплата сохранена. Задачи и счёт перенесены в историю.");
+        confirmDelete(`Подтвердить оплату ${money(invoiceTotal(invoice))} за ${invoice.period_start} — ${invoice.period_end}? Задачи появятся в разделе «Оплаченные задачи».`, async () => {
+          await mutate(() => repository.payInvoice(invoice.id), "Оплата сохранена. Задачи доступны в разделе «Оплаченные задачи».");
         }, "Подтвердить оплату?", "Да, оплачен" );
       }, "button button--primary"));
       controls.append(action("Удалить счёт", "Удалить", () => {
@@ -242,7 +261,7 @@ function renderInvoices() {
   });
   if (!cards.length) {
     const empty = make("div", "empty");
-    empty.append(make("h2", "", kind === "history" ? "Оплаченные счета появятся здесь" : "Пока нет счетов к оплате"), make("p", "", kind === "history" ? "История хранит задачи, суммы и даты оплаты." : "Нажмите «Составить счёт» и выберите период работы.")); cards.push(empty);
+    empty.append(make("h2", "", "Пока нет счетов к оплате"), make("p", "", "Нажмите «Составить счёт» и отметьте проекты или отдельные задачи.")); cards.push(empty);
   }
   $("invoice-list").replaceChildren(...cards);
 }
@@ -251,30 +270,66 @@ function downloadInvoice(invoice) {
   link.href = url; link.download = `worktime-${invoice.period_start}-${invoice.period_end}-${invoice.id.slice(0,8)}.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function updateInvoicePreview(clearError = true) {
-  try {
-    const items = invoiceCandidates(data, $("invoice-start").value, $("invoice-end").value, invoiceProject).map(i => ({ ...i, project_name:data.projects.find(p => p.id === i.project_id)?.name }));
-    $("invoice-preview").replaceChildren(items.length ? invoiceTable({ items }) : make("p", "form__description", "За этот период нет завершённых задач для нового счёта."));
-    $("invoice-submit").disabled = busy || !items.length;
-    if (clearError) $("invoice-error").hidden = true;
-  } catch (error) {
-    $("invoice-preview").replaceChildren(); $("invoice-submit").disabled = true;
-    $("invoice-error").textContent = errorText(error); $("invoice-error").hidden = false;
+  const items = invoiceCandidates(data).filter(item => selectedTasks.has(item.id));
+  $("invoice-preview").textContent = `ИТОГО · Задач: ${items.length} · ${money(invoiceTotal({ items }))}`;
+  $("invoice-submit").disabled = busy || !items.length;
+  if (clearError) $("invoice-error").hidden = true;
+}
+function invoiceChoice(text, className) {
+  const label = make("label", className), checkbox = make("input");
+  checkbox.type = "checkbox";
+  label.append(checkbox, make("span", "", text));
+  return { label, checkbox };
+}
+function showInvoiceChoices() {
+  selectedTasks.clear();
+  const candidates = invoiceCandidates(data);
+  const groups = [];
+  for (const p of data.projects) {
+    const tasks = candidates.filter(task => task.project_id === p.id);
+    if (!tasks.length) continue;
+    const group = make("fieldset", "invoice-choices"), legend = make("legend");
+    const all = invoiceChoice(p.name, "invoice-choice");
+    legend.append(all.label); group.append(legend);
+    const boxes = tasks.map(task => {
+      const bill = workBill(task);
+      const choice = invoiceChoice(`${task.title} · ${localInput(task.started_at).slice(0,10)} · ${duration(bill.minutes)} · ${money(bill.amount)}`, "invoice-choice");
+      choice.checkbox.value = task.id;
+      group.append(choice.label);
+      return choice.checkbox;
+    });
+    function sync() {
+      const count = boxes.filter(box => box.checked).length;
+      all.checkbox.checked = count === boxes.length;
+      all.checkbox.indeterminate = count > 0 && count < boxes.length;
+      for (const box of boxes) {
+        if (box.checked) selectedTasks.add(box.value);
+        else selectedTasks.delete(box.value);
+      }
+      updateInvoicePreview();
+    }
+    all.checkbox.addEventListener("change", () => {
+      for (const box of boxes) box.checked = all.checkbox.checked;
+      sync();
+    });
+    for (const box of boxes) box.addEventListener("change", sync);
+    groups.push(group);
   }
+  $("invoice-choices").replaceChildren(...(groups.length ? groups : [make("p", "form__description", "Нет завершённых задач для нового счёта.")]));
+  updateInvoicePreview();
 }
 $("new-invoice").addEventListener("click", () => {
   if (!canEdit || !ready || busy) return;
-  invoiceProject = project;
-  $("invoice-scope").textContent = project === "all" ? "Все проекты · последние 14 дней по умолчанию" : `${data.projects.find(p => p.id === project)?.name} · последние 14 дней по умолчанию`;
-  $("invoice-end").value = localInput().slice(0,10); $("invoice-start").value = localInput(Date.now() - 13 * 86400000).slice(0,10);
-  updateInvoicePreview(); $("invoice-dialog").showModal();
+  showInvoiceChoices(); $("invoice-dialog").showModal();
 });
-for (const id of ["invoice-start", "invoice-end"]) $(id).addEventListener("input", updateInvoicePreview);
 $("invoice-form").addEventListener("submit", event => {
   event.preventDefault();
   perform(async () => {
     requireEdit();
     const id = crypto.randomUUID();
-    await repository.createInvoice({ id, start:$("invoice-start").value, end:$("invoice-end").value, project:invoiceProject });
+    const taskIds = [...selectedTasks];
+    await repository.createInvoice({ id, taskIds });
+    if (!data.items.some(task => selectedTasks.has(task.id) && task.project_id === project)) project = "all";
     $("invoice-dialog").close(); kind = "invoices";
     try { await refresh(); notice("Счёт создан. Скачайте таблицу и отправьте её заказчику. После оплаты нажмите «Оплачен»."); }
     catch (error) { notice(`Счёт сохранён. Не удалось обновить список: ${errorText(error)}`, true); }
@@ -500,7 +555,7 @@ function setSession(session) {
   for (const id of ["item-form", "project-form", "invoice-form"]) $(id).reset();
   for (const id of ["item-photos", "item-project", "invoice-preview", "project-list"]) $(id).replaceChildren();
   $("search").value = "";
-  for (const id of ["timer-title", "timer-project", "timer-clock", "timer-cost", "confirm-text", "invoice-scope"]) $(id).textContent = "";
+  for (const id of ["timer-title", "timer-project", "timer-clock", "timer-cost", "confirm-text", "invoice-choices"]) $(id).textContent = "";
   $("photo-full").removeAttribute("src");
   notice(""); render();
   return true;
