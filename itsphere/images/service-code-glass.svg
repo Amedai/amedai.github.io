@@ -1,0 +1,18 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="224.116" height="230.535" viewBox="0 0 224.116 230.535" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<foreignObject x="-24" y="-24" width="272.116" height="278.535"><div xmlns="http://www.w3.org/1999/xhtml" style="backdrop-filter:blur(12px);clip-path:url(#bgblur_0_0_13_clip_path);height:100%;width:100%"></div></foreignObject><g id="Union" data-figma-bg-blur-radius="24">
+<use xlink:href="#stroke0_0_13" fill="white" fill-opacity="0.35"/>
+<mask id="stroke1_0_13" maskUnits="userSpaceOnUse" x="0" y="0" width="225" height="231" fill="black">
+<rect fill="white" width="225" height="231"/>
+<use xlink:href="#stroke0_0_13"/>
+</mask>
+<path d="M1.04132 72.2021C1.1998 64.9547 1.80934 50.5711 2.95527 45.9411C8.80685 19.9024 28.6778 3.35818 57.0824 1H167.043C195.204 3.48164 215.319 20.137 221.17 45.9411C222.304 50.4476 222.914 64.9424 223.072 72.2021H1.04132ZM223.116 72.2043V166.951C223.116 205.707 198.734 229.535 159.724 229.535H64.2705C25.6259 229.535 1.0002 205.213 1 166.198V72.2043H223.116Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="url(#paint0_linear_0_13)" mask="url(#stroke1_0_13)"/>
+</g>
+<defs>
+<clipPath id="bgblur_0_0_13_clip_path" transform="translate(24 24)"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.95527 45.9411C1.80934 50.5711 1.1998 64.9547 1.04132 72.2021H223.072C222.914 64.9424 222.304 50.4476 221.17 45.9411C215.319 20.137 195.204 3.48164 167.043 1H57.0824C28.6778 3.35818 8.80685 19.9024 2.95527 45.9411ZM223.116 166.951V72.2043H1V166.198C1.0002 205.213 25.6259 229.535 64.2705 229.535H159.724C198.734 229.535 223.116 205.707 223.116 166.951Z"/>
+</clipPath><linearGradient id="paint0_linear_0_13" x1="36.3573" y1="27.6247" x2="182.959" y2="204.095" gradientUnits="userSpaceOnUse">
+<stop stop-color="white" stop-opacity="0.25"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</linearGradient>
+<path id="stroke0_0_13" d="M2.95527 45.9411C1.80934 50.5711 1.1998 64.9547 1.04132 72.2021H223.072C222.914 64.9424 222.304 50.4476 221.17 45.9411C215.319 20.137 195.204 3.48164 167.043 1H57.0824C28.6778 3.35818 8.80685 19.9024 2.95527 45.9411ZM223.116 166.951V72.2043H1V166.198C1.0002 205.213 25.6259 229.535 64.2705 229.535H159.724C198.734 229.535 223.116 205.707 223.116 166.951Z" fill-rule="evenodd" clip-rule="evenodd"/>
+</defs>
+</svg>

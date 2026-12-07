@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 320" preserveAspectRatio="none">
+  <defs>
+    <filter id="haze" x="-60%" y="-30%" width="220%" height="160%">
+      <feGaussianBlur stdDeviation="10 14"/>
+    </filter>
+    <filter id="edge" x="-40%" y="-20%" width="180%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency=".025 .012" numOctaves="2" seed="4" result="drift"/>
+      <feDisplacementMap in="SourceGraphic" in2="drift" scale="17" xChannelSelector="R" yChannelSelector="G"/>
+      <feGaussianBlur stdDeviation="2 5"/>
+    </filter>
+  </defs>
+  <g fill="white">
+    <path filter="url(#haze)" d="M56 -30C139 42 39 105 55 160S154 242 76 346C98 263 18 226 27 166S102 50 56 -30Z"/>
+    <path filter="url(#edge)" d="M84 -20C109 62 34 107 49 164S126 247 80 325C112 242 50 218 41 170S104 50 84 -20Z" opacity=".8"/>
+    <path filter="url(#haze)" d="M130 18C155 91 86 136 89 175S145 239 122 292C128 236 77 219 73 176S134 86 130 18Z" opacity=".55"/>
+  </g>
+</svg>
